@@ -12,7 +12,12 @@ class YouTubeError extends Error {
 async function getMetadata(url) {
   try {
     const ytDlpCmd = getYtDlpBinary();
-    const args = ['-J', '--no-playlist', '--geo-bypass'];
+    const args = [
+      '-J',
+      '--no-playlist',
+      '--geo-bypass',
+      '--extractor-args', 'youtube:player_client=android,web'
+    ];
 
     const cookiesPath = getCookiesPath('youtube');
     if (cookiesPath) {

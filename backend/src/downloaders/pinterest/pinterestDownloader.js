@@ -32,7 +32,7 @@ function classifyError(stderr, code) {
   if (text.includes('404') || text.includes('not found') || text.includes('deleted')) {
     return new PinterestError('This Pinterest pin was not found or has been deleted.', 'UNAVAILABLE');
   }
-  return new PinterestError(stderr.trim() || `Pinterest extraction failed with exit code ${code}`, 'UNKNOWN_ERROR');
+  return new PinterestError('Unable to download this Pinterest pin. The requested format is unavailable.', 'FORMAT_UNAVAILABLE');
 }
 
 async function getMetadata(url) {
@@ -82,7 +82,7 @@ async function getMetadata(url) {
           duration: data.duration || 0,
           formats: [
             {
-              format_id: 'best',
+              format_id: 'bv*+ba/b',
               ext: isVideo ? (data.ext || 'mp4') : (data.ext || 'jpg'),
               resolution: isVideo ? (data.resolution || `${data.height || 1080}p`) : 'Original HD Resolution',
               filesize: data.filesize || data.filesize_approx || 0,
@@ -93,7 +93,7 @@ async function getMetadata(url) {
           ]
         });
       } catch (err) {
-        reject(new PinterestError(`Failed to parse Pinterest metadata: ${err.message}`, 'UNKNOWN_ERROR'));
+        reject(new PinterestError('Unable to download this Pinterest pin. The requested format is unavailable.', 'FORMAT_UNAVAILABLE'));
       }
     });
   });

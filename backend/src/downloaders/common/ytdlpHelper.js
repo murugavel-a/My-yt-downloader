@@ -60,27 +60,76 @@ async function logYtDlpVersion(logger) {
 }
 
 function getCookiesPath(platform) {
-  if (platform === 'instagram' && process.env.INSTAGRAM_COOKIES_PATH) {
-    const cookiesPath = process.env.INSTAGRAM_COOKIES_PATH;
-    const resolvedPath = path.isAbsolute(cookiesPath) ? cookiesPath : path.resolve(process.cwd(), cookiesPath);
-    if (fs.existsSync(resolvedPath)) {
-      return resolvedPath;
+  if (platform === 'youtube') {
+    const candidates = [
+      process.env.YOUTUBE_COOKIES_PATH,
+      '/etc/secrets/cookies.txt',
+      '/etc/secrets/youtube_cookies.txt',
+      path.resolve(process.cwd(), 'cookies.txt')
+    ].filter(Boolean);
+
+    for (const cookiesPath of candidates) {
+      const resolvedPath = path.isAbsolute(cookiesPath) ? cookiesPath : path.resolve(process.cwd(), cookiesPath);
+      if (fs.existsSync(resolvedPath)) {
+        return resolvedPath;
+      }
     }
   }
-  if (platform === 'youtube' && process.env.YOUTUBE_COOKIES_PATH) {
-    const cookiesPath = process.env.YOUTUBE_COOKIES_PATH;
-    const resolvedPath = path.isAbsolute(cookiesPath) ? cookiesPath : path.resolve(process.cwd(), cookiesPath);
-    if (fs.existsSync(resolvedPath)) {
-      return resolvedPath;
+
+  if (platform === 'instagram') {
+    const candidates = [
+      process.env.INSTAGRAM_COOKIES_PATH,
+      '/etc/secrets/instagram_cookies.txt',
+      '/etc/secrets/cookies.txt',
+      path.resolve(process.cwd(), 'cookies.txt')
+    ].filter(Boolean);
+
+    for (const cookiesPath of candidates) {
+      const resolvedPath = path.isAbsolute(cookiesPath) ? cookiesPath : path.resolve(process.cwd(), cookiesPath);
+      if (fs.existsSync(resolvedPath)) {
+        return resolvedPath;
+      }
     }
   }
+
   return null;
+}
+
+function logYoutubeCookiesStatus(logger) {
+  const cookiesPath = getCookiesPath('youtube');
+  const logInfo = (msg) => {
+    if (logger && typeof logger.info === 'function') {
+      logger.info(msg);
+    } else {
+      console.log(msg);
+    }
+  };
+
+  if (cookiesPath && fs.existsSync(cookiesPath)) {
+    try {
+      const stats = fs.statSync(cookiesPath);
+      const content = fs.readFileSync(cookiesPath, 'utf8');
+      const firstLine = content.split('\n')[0].trim();
+      const isNetscapeHeader = firstLine.startsWith('# Netscape HTTP Cookie File');
+
+      logInfo(`[Cookies] YouTube cookies detected at: "${cookiesPath}"`);
+      logInfo(`[Cookies] File exists: true | File size: ${stats.size} bytes | Netscape header valid: ${isNetscapeHeader}`);
+      return { path: cookiesPath, exists: true, size: stats.size, validHeader: isNetscapeHeader };
+    } catch (err) {
+      logInfo(`[Cookies] Error reading YouTube cookies at "${cookiesPath}": ${err.message}`);
+      return { path: cookiesPath, exists: true, error: err.message };
+    }
+  } else {
+    logInfo('[Cookies] No valid YouTube cookies file detected.');
+    return { path: null, exists: false };
+  }
 }
 
 module.exports = {
   getYtDlpBinary,
   logYtDlpVersion,
   getCookiesPath,
+  logYoutubeCookiesStatus,
   execFileAsync,
   spawn
 };

@@ -6,7 +6,7 @@ const fs = require('fs');
 const { EventEmitter } = require('events');
 const config = require('../config');
 const logger = require('../utils/logger');
-const { getYtDlpBinary } = require('../downloaders/common/ytdlpHelper');
+const { getYtDlpBinary, getCookiesPath } = require('../downloaders/common/ytdlpHelper');
 
 const progressEmitter = new EventEmitter();
 
@@ -133,94 +133,144 @@ const worker = new Worker('downloads', async (job) => {
   }
   
   const outputPathTemplate = path.join(tempDir, `${jobId}.%(ext)s`);
-  const formatSpec = isAudioOnly ? format_id : (format_id === 'best' ? 'best' : `${format_id}+bestaudio/best`);
+  const isYouTube = /youtube\.com|youtu\.be/i.test(url);
+  const isInstagram = /instagram\.com/i.test(url);
+  const isPinterest = /pinterest\.com|pin\.it/i.test(url);
 
-  return new Promise((resolve, reject) => {
-    const ytDlpCmd = getYtDlpBinary();
-    const isInstagram = /instagram\.com/i.test(url);
-    const cookiesPath = process.env.INSTAGRAM_COOKIES_PATH;
-    const hasValidCookies = isInstagram && cookiesPath && fs.existsSync(cookiesPath);
+  let platform = 'unknown';
+  if (isYouTube) platform = 'youtube';
+  else if (isInstagram) platform = 'instagram';
+  else if (isPinterest) platform = 'pinterest';
 
-    const args = [
-      '-f', formatSpec,
-      '-o', outputPathTemplate,
-      '--no-playlist',
-      '--newline',
-      '--progress-template', '%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s'
-    ];
+  const formatSpec = isAudioOnly 
+    ? (format_id === 'best' ? 'ba/b' : format_id) 
+    : (isPinterest 
+        ? (format_id === 'best' || format_id === 'bv*+ba/b' ? 'bv*+ba/b' : format_id)
+        : (format_id === 'best' ? 'best' : `${format_id}+bestaudio/best`));
 
-    if (hasValidCookies) {
-      args.push('--cookies', cookiesPath);
-    }
+  const ytDlpCmd = getYtDlpBinary();
+  const cookiesPath = getCookiesPath(platform);
+  const hasValidCookies = !!cookiesPath;
 
-    args.push(url);
+  const executeYtDlp = (useFormatArg = true) => {
+    return new Promise((resolveRun, rejectRun) => {
+      const args = [];
+      if (useFormatArg) {
+        args.push('-f', formatSpec);
+      }
+      args.push(
+        '-o', outputPathTemplate,
+        '--no-playlist',
+        '--newline',
+        '--progress-template', '%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s'
+      );
 
-    const ytDlp = spawn(ytDlpCmd, args, { windowsHide: true });
+      if (hasValidCookies) {
+        args.push('--cookies', cookiesPath);
+      }
 
-    activeProcesses.set(jobId, { process: ytDlp, state: 'downloading', data: job.data });
+      if (isYouTube) {
+        args.push('--extractor-args', 'youtube:player_client=android,web');
+      }
 
-    ytDlp.on('error', (err) => {
-      activeProcesses.delete(jobId);
-      const errMsg = `Failed to execute yt-dlp binary: ${err.message}`;
-      progressEmitter.emit(`progress:${jobId}`, {
-        state: 'failed',
-        error: errMsg
+      args.push(url);
+
+      const ytDlp = spawn(ytDlpCmd, args, { windowsHide: true });
+      activeProcesses.set(jobId, { process: ytDlp, state: 'downloading', data: job.data });
+
+      let stderr = '';
+
+      ytDlp.on('error', (err) => {
+        activeProcesses.delete(jobId);
+        rejectRun({ err, stderr: err.message, code: -1 });
       });
-      reject(new Error(errMsg));
+
+      ytDlp.stdout.on('data', (data) => {
+        const active = activeProcesses.get(jobId);
+        if (active && active.state === 'paused') return;
+
+        const text = data.toString();
+        const lines = text.split('\n');
+        for (const line of lines) {
+          const parsed = parseProgressLine(line);
+          if (parsed) {
+            progressEmitter.emit(`progress:${jobId}`, {
+              state: 'downloading',
+              ...parsed
+            });
+          }
+        }
+      });
+
+      ytDlp.stderr.on('data', (data) => {
+        stderr += data.toString();
+      });
+
+      ytDlp.on('close', (code) => {
+        activeProcesses.delete(jobId);
+        if (code === 0) {
+          resolveRun({ stderr, code });
+        } else {
+          rejectRun({ stderr, code });
+        }
+      });
     });
+  };
 
-    ytDlp.stdout.on('data', (data) => {
-      const active = activeProcesses.get(jobId);
-      if (active && active.state === 'paused') return;
-
-      const text = data.toString();
-      const lines = text.split('\n');
-      for (const line of lines) {
-        const parsed = parseProgressLine(line);
-        if (parsed) {
-          progressEmitter.emit(`progress:${jobId}`, {
-            state: 'downloading',
-            ...parsed
-          });
+  return (async () => {
+    let resultErr = null;
+    try {
+      await executeYtDlp(true);
+    } catch (err) {
+      resultErr = err;
+      if (isPinterest) {
+        logger.warn(`[Queue] Pinterest download with format "${formatSpec}" failed. Retrying without -f argument...`);
+        try {
+          await executeYtDlp(false);
+          resultErr = null;
+        } catch (retryErr) {
+          resultErr = retryErr;
         }
       }
-    });
+    }
 
-    let stderr = '';
-    ytDlp.stderr.on('data', (data) => {
-      stderr += data.toString();
-    });
-
-    ytDlp.on('close', (code) => {
-      activeProcesses.delete(jobId);
-
-      if (code === 0) {
-        const files = fs.readdirSync(tempDir);
-        const downloadedFile = files.find(f => f.startsWith(jobId));
-        if (downloadedFile) {
-          progressEmitter.emit(`progress:${jobId}`, {
-            state: 'completed',
-            percent: 100,
-            downloadUrl: `/api/file/${jobId}`
-          });
-          resolve({ fileName: downloadedFile });
-        } else {
-          progressEmitter.emit(`progress:${jobId}`, {
-            state: 'failed',
-            error: 'File not found after download'
-          });
-          reject(new Error('File not found after download'));
-        }
+    if (!resultErr) {
+      const files = fs.readdirSync(tempDir);
+      const downloadedFile = files.find(f => f.startsWith(jobId));
+      if (downloadedFile) {
+        progressEmitter.emit(`progress:${jobId}`, {
+          state: 'completed',
+          percent: 100,
+          downloadUrl: `/api/file/${jobId}`
+        });
+        return { fileName: downloadedFile };
       } else {
-        const errMsg = stderr.includes('HTTP Error 429') ? 'RATE_LIMITED' : `yt-dlp exited with code ${code}: ${stderr}`;
+        const errMsg = isPinterest 
+          ? 'Unable to download this Pinterest pin. The requested format is unavailable.' 
+          : 'File not found after download';
         progressEmitter.emit(`progress:${jobId}`, {
           state: 'failed',
           error: errMsg
         });
-        reject(new Error(errMsg));
+        throw new Error(errMsg);
       }
-    });
-  });
+    } else {
+      let errMsg;
+      if (isPinterest) {
+        errMsg = 'Unable to download this Pinterest pin. The requested format is unavailable.';
+      } else {
+        errMsg = resultErr.stderr && resultErr.stderr.includes('HTTP Error 429') 
+          ? 'RATE_LIMITED' 
+          : `yt-dlp exited with code ${resultErr.code}: ${resultErr.stderr || resultErr.err?.message || ''}`;
+      }
+
+      progressEmitter.emit(`progress:${jobId}`, {
+        state: 'failed',
+        error: errMsg
+      });
+      throw new Error(errMsg);
+    }
+  })();
 }, { 
   connection, 
   concurrency: WORKER_CONCURRENCY 
