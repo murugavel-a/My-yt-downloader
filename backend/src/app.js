@@ -21,6 +21,11 @@ app.use(express.json());
 // API Routes
 app.use('/api', apiRoutes);
 
+// Root route for Render / container health checks
+app.get('/', (req, res) => {
+  res.status(200).send('Backend is running');
+});
+
 // Health check endpoint for AWS EC2 ALB / Nginx
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', timestamp: new Date().toISOString() });

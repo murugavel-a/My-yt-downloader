@@ -15,6 +15,10 @@ const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', 
   enableReadyCheck: false,
 });
 
+connection.on('error', (err) => {
+  logger.error(`[Redis] Connection error: ${err.message}`);
+});
+
 const downloadQueue = new Queue('downloads', { connection });
 
 // Global concurrency cap for yt-dlp processes
@@ -311,6 +315,10 @@ worker.on('failed', (job, err) => {
   } else {
     logger.error(`[Queue] Job ${job.id} failed: ${err.message}`);
   }
+});
+
+worker.on('error', (err) => {
+  logger.error(`[Queue Worker] Error: ${err.message}`);
 });
 
 module.exports = {

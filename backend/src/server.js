@@ -29,7 +29,7 @@ setInterval(() => {
   }
 }, config.cleanup.intervalMs);
 
-const server = app.listen(config.port, () => {
+const server = app.listen(config.port, '0.0.0.0', () => {
   logger.info(`Backend API server running on port ${config.port} [${config.env}]`);
 });
 
