@@ -5,13 +5,58 @@ const fs = require('fs');
 const execFileAsync = util.promisify(execFile);
 
 function getYtDlpBinary() {
-  if (process.env.YT_DLP_PATH) {
+  if (process.env.YT_DLP_PATH && fs.existsSync(process.env.YT_DLP_PATH)) {
     return process.env.YT_DLP_PATH;
   }
-  if (fs.existsSync('/usr/local/bin/yt-dlp')) {
-    return '/usr/local/bin/yt-dlp';
+
+  const candidates = [
+    // Project local bin directory (downloaded via render-build.sh)
+    path.resolve(process.cwd(), 'bin', 'yt-dlp'),
+    path.resolve(process.cwd(), 'bin', 'yt-dlp.exe'),
+    path.resolve(__dirname, '../../../../bin/yt-dlp'),
+    path.resolve(__dirname, '../../../../bin/yt-dlp.exe'),
+    path.resolve(__dirname, '../../../bin/yt-dlp'),
+    path.resolve(__dirname, '../../../bin/yt-dlp.exe'),
+
+    // Render user local bin
+    path.join(process.env.HOME || '', '.local', 'bin', 'yt-dlp'),
+    '/opt/render/.local/bin/yt-dlp',
+
+    // System binary locations
+    '/usr/local/bin/yt-dlp',
+    '/usr/bin/yt-dlp'
+  ];
+
+  for (const binPath of candidates) {
+    if (binPath && fs.existsSync(binPath)) {
+      return binPath;
+    }
   }
-  return 'yt-dlp';
+
+  // Fallback to searching system PATH
+  return process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
+}
+
+async function logYtDlpVersion(logger) {
+  const binaryPath = getYtDlpBinary();
+  try {
+    const { stdout } = await execFileAsync(binaryPath, ['--version']);
+    const version = stdout.trim();
+    if (logger && typeof logger.info === 'function') {
+      logger.info(`[yt-dlp] Binary detected at "${binaryPath}" (version: ${version})`);
+    } else {
+      console.log(`[yt-dlp] Binary detected at "${binaryPath}" (version: ${version})`);
+    }
+    return { path: binaryPath, version, available: true };
+  } catch (err) {
+    const errMsg = `Failed to execute yt-dlp binary at "${binaryPath}": ${err.message}`;
+    if (logger && typeof logger.error === 'function') {
+      logger.error(`[yt-dlp] ${errMsg}`);
+    } else {
+      console.error(`[yt-dlp] ${errMsg}`);
+    }
+    return { path: binaryPath, version: null, available: false, error: err.message };
+  }
 }
 
 function getCookiesPath(platform) {
@@ -34,7 +79,9 @@ function getCookiesPath(platform) {
 
 module.exports = {
   getYtDlpBinary,
+  logYtDlpVersion,
   getCookiesPath,
   execFileAsync,
   spawn
 };
+

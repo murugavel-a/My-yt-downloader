@@ -29,8 +29,11 @@ setInterval(() => {
   }
 }, config.cleanup.intervalMs);
 
+const { logYtDlpVersion } = require('./downloaders/common/ytdlpHelper');
+
 const server = app.listen(config.port, '0.0.0.0', () => {
   logger.info(`Backend API server running on port ${config.port} [${config.env}]`);
+  logYtDlpVersion(logger);
 });
 
 // Graceful shutdown handling
