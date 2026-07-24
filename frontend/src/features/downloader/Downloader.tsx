@@ -68,7 +68,7 @@ const PinterestIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
   </svg>
 );
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL!;
 
 type MainTab = 'video' | 'audio';
 type VideoFilter = 'all' | 'recommended' | 'hd' | 'mp4' | 'webm';
@@ -96,7 +96,7 @@ export default function Downloader() {
   const [showAllAudio, setShowAllAudio] = useState(false);
 
   useEffect(() => {
-    fetch(`${BACKEND_URL}/api/status`)
+    fetch(`${API_BASE_URL}/api/status`)
       .then((res) => res.json())
       .then((data) => setSystemStatus(data))
       .catch(() => console.log('Could not fetch system status'));
@@ -122,7 +122,7 @@ export default function Downloader() {
 
   const getProxiedImageUrl = (originalUrl: string) => {
     if (!originalUrl) return '';
-    return `${BACKEND_URL}/api/proxy-image?url=${encodeURIComponent(originalUrl)}`;
+    return `${API_BASE_URL}/api/proxy-image?url=${encodeURIComponent(originalUrl)}`;
   };
 
   const fetchMetadata = async (e: React.FormEvent) => {
@@ -143,7 +143,7 @@ export default function Downloader() {
     setShowAllAudio(false);
     
     try {
-      const res = await fetch(`${BACKEND_URL}/api/metadata`, {
+      const res = await fetch(`${API_BASE_URL}/api/metadata`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url })
@@ -211,7 +211,7 @@ export default function Downloader() {
     const isAudioOnly = activeTab === 'audio';
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/download`, {
+      const res = await fetch(`${API_BASE_URL}/api/download`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -241,7 +241,7 @@ export default function Downloader() {
     if (!currentJobId) return;
     const endpoint = isPaused ? 'resume' : 'pause';
     try {
-      await fetch(`${BACKEND_URL}/api/jobs/${currentJobId}/${endpoint}`, { method: 'POST' });
+      await fetch(`${API_BASE_URL}/api/jobs/${currentJobId}/${endpoint}`, { method: 'POST' });
       setIsPaused(!isPaused);
     } catch (err: any) {
       console.error(`Error sending ${endpoint} command:`, err);
@@ -251,7 +251,7 @@ export default function Downloader() {
   const handleCancel = async () => {
     if (!currentJobId) return;
     try {
-      await fetch(`${BACKEND_URL}/api/jobs/${currentJobId}/cancel`, { method: 'POST' });
+      await fetch(`${API_BASE_URL}/api/jobs/${currentJobId}/cancel`, { method: 'POST' });
     } catch (err: any) {
       console.error('Error sending cancel command:', err);
     } finally {
@@ -264,7 +264,7 @@ export default function Downloader() {
   };
 
   const listenToProgress = (jobId: string) => {
-    const eventSource = new EventSource(`${BACKEND_URL}/api/progress/${jobId}`);
+    const eventSource = new EventSource(`${API_BASE_URL}/api/progress/${jobId}`);
 
     eventSource.onmessage = (event) => {
       try {
@@ -273,7 +273,7 @@ export default function Downloader() {
         if (data.state === 'completed') {
           setDownloading(false);
           const titleParam = metadata?.title ? `?title=${encodeURIComponent(metadata.title)}` : '';
-          const fullDownloadUrl = `${BACKEND_URL}${data.downloadUrl}${titleParam}`;
+          const fullDownloadUrl = `${API_BASE_URL}${data.downloadUrl}${titleParam}`;
           setDownloadUrl(fullDownloadUrl);
           setProgress(null);
           setIsPaused(false);
