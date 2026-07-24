@@ -1,9 +1,25 @@
 const path = require('path');
+const fs = require('fs');
 require('dotenv').config();
 
 const ROOT_DIR = path.resolve(__dirname, '../../..');
 const BACKEND_DIR = path.resolve(__dirname, '../..');
 const STORAGE_DIR = path.join(BACKEND_DIR, 'storage');
+
+const storageDirs = {
+  base: STORAGE_DIR,
+  downloads: path.join(STORAGE_DIR, 'downloads'),
+  thumbnails: path.join(STORAGE_DIR, 'thumbnails'),
+  temp: path.join(STORAGE_DIR, 'temp'),
+  logs: path.join(STORAGE_DIR, 'logs'),
+};
+
+// Automatically create missing storage directories on initialization
+Object.values(storageDirs).forEach((dirPath) => {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
+});
 
 module.exports = {
   env: process.env.NODE_ENV || 'development',
@@ -19,13 +35,7 @@ module.exports = {
     port: parseInt(process.env.REDIS_PORT, 10) || 6379,
     password: process.env.REDIS_PASSWORD || undefined,
   },
-  storage: {
-    base: STORAGE_DIR,
-    downloads: path.join(STORAGE_DIR, 'downloads'),
-    thumbnails: path.join(STORAGE_DIR, 'thumbnails'),
-    temp: path.join(STORAGE_DIR, 'temp'),
-    logs: path.join(STORAGE_DIR, 'logs'),
-  },
+  storage: storageDirs,
   cleanup: {
     intervalMs: 5 * 60 * 1000, // 5 minutes
     maxAgeMs: 15 * 60 * 1000,   // 15 minutes

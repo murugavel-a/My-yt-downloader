@@ -10,6 +10,10 @@ async function handleProxyImage(req, res) {
     const decodedUrl = decodeURIComponent(imageUrl);
     const parsed = new URL(decodedUrl);
 
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return res.status(400).json({ error: 'Only HTTP and HTTPS protocols are supported for image proxying' });
+    }
+
     let referer = 'https://www.google.com/';
     if (parsed.hostname.includes('pinterest') || parsed.hostname.includes('pinimg')) {
       referer = 'https://www.pinterest.com/';

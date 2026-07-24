@@ -97,7 +97,7 @@ async function checkInstagramHealth() {
 }
 
 function startPeriodicHealthCheck(intervalMs = 30 * 60 * 1000) {
-  checkInstagramHealth();
+  // Schedule periodic checks without running yt-dlp synchronously on server startup
   setInterval(() => {
     checkInstagramHealth();
   }, intervalMs);
