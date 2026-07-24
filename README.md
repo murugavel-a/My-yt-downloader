@@ -53,7 +53,31 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 🚀 AWS EC2 Deployment
+## 🚀 Deployment
+
+### Render Deployment (Recommended for Quick Cloud Hosting)
+
+1. Create a **Web Service** on [Render](https://render.com).
+2. Connect your GitHub repository.
+3. Configure service settings:
+   - **Root Directory**: `backend`
+   - **Build Command**: `./render-build.sh`
+   - **Start Command**: `npm start`
+4. Set Environment Variables in Render Dashboard:
+   - `NODE_ENV`: `production`
+   - `FRONTEND_URL`: `https://your-frontend-domain.com`
+   - `REDIS_URL`: `redis://red-xxx:6379` (Internal or external Redis connection string)
+   - `YT_DLP_PATH`: (Optional; auto-detects `/usr/local/bin/yt-dlp`)
+   - `FFMPEG_PATH`: (Optional; auto-detects `/usr/bin/ffmpeg`)
+
+#### Common Render Deployment Issues:
+- **Permission Denied (`./render-build.sh`)**: Ensure the build script is executable in Git (`git update-index --chmod=+x backend/render-build.sh`).
+- **Redis Connection Error**: Ensure a Redis instance (e.g. Render Redis service) is running and `REDIS_URL` or `REDIS_HOST` is configured in your web service settings.
+- **Memory Limit / OOM**: Large video multiplexing requires adequate RAM; configure worker concurrency in `queue.js` if deploying on free/low-tier instances.
+
+---
+
+### AWS EC2 Deployment
 
 Refer to [`docs/deployment.md`](./docs/deployment.md) for full step-by-step instructions.
 

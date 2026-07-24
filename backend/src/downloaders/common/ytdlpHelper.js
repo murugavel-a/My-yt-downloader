@@ -5,7 +5,13 @@ const fs = require('fs');
 const execFileAsync = util.promisify(execFile);
 
 function getYtDlpBinary() {
-  return process.env.YT_DLP_PATH || 'yt-dlp';
+  if (process.env.YT_DLP_PATH) {
+    return process.env.YT_DLP_PATH;
+  }
+  if (fs.existsSync('/usr/local/bin/yt-dlp')) {
+    return '/usr/local/bin/yt-dlp';
+  }
+  return 'yt-dlp';
 }
 
 function getCookiesPath(platform) {

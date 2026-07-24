@@ -6,6 +6,7 @@ const fs = require('fs');
 const { EventEmitter } = require('events');
 const config = require('../config');
 const logger = require('../utils/logger');
+const { getYtDlpBinary } = require('../downloaders/common/ytdlpHelper');
 
 const progressEmitter = new EventEmitter();
 
@@ -131,7 +132,7 @@ const worker = new Worker('downloads', async (job) => {
   const formatSpec = isAudioOnly ? format_id : (format_id === 'best' ? 'best' : `${format_id}+bestaudio/best`);
 
   return new Promise((resolve, reject) => {
-    const ytDlpCmd = process.env.YT_DLP_PATH || 'yt-dlp';
+    const ytDlpCmd = getYtDlpBinary();
     const isInstagram = /instagram\.com/i.test(url);
     const cookiesPath = process.env.INSTAGRAM_COOKIES_PATH;
     const hasValidCookies = isInstagram && cookiesPath && fs.existsSync(cookiesPath);
@@ -153,6 +154,16 @@ const worker = new Worker('downloads', async (job) => {
     const ytDlp = spawn(ytDlpCmd, args, { windowsHide: true });
 
     activeProcesses.set(jobId, { process: ytDlp, state: 'downloading', data: job.data });
+
+    ytDlp.on('error', (err) => {
+      activeProcesses.delete(jobId);
+      const errMsg = `Failed to execute yt-dlp binary: ${err.message}`;
+      progressEmitter.emit(`progress:${jobId}`, {
+        state: 'failed',
+        error: errMsg
+      });
+      reject(new Error(errMsg));
+    });
 
     ytDlp.stdout.on('data', (data) => {
       const active = activeProcesses.get(jobId);

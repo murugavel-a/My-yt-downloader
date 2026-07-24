@@ -1,4 +1,5 @@
 const { spawn } = require('child_process');
+const { getYtDlpBinary } = require('../downloaders/common/ytdlpHelper');
 
 class PinterestError extends Error {
   constructor(message, code) {
@@ -36,7 +37,7 @@ function classifyError(stderr, code) {
 
 async function getMetadata(url) {
   return new Promise((resolve, reject) => {
-    const ytDlpCmd = process.env.YT_DLP_PATH || 'yt-dlp';
+    const ytDlpCmd = getYtDlpBinary();
     const ytDlp = spawn(ytDlpCmd, [
       '-j',
       '--no-playlist',
@@ -45,6 +46,10 @@ async function getMetadata(url) {
 
     let stdout = '';
     let stderr = '';
+
+    ytDlp.on('error', (err) => {
+      reject(new PinterestError(`yt-dlp execution error: ${err.message}`, 'UNKNOWN_ERROR'));
+    });
 
     ytDlp.stdout.on('data', (data) => {
       stdout += data.toString();

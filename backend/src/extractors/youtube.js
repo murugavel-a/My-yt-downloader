@@ -1,6 +1,7 @@
 const { execFile } = require('child_process');
 const util = require('util');
 const fs = require('fs');
+const { getYtDlpBinary } = require('../downloaders/common/ytdlpHelper');
 const execFileAsync = util.promisify(execFile);
 
 class YouTubeError extends Error {
@@ -13,7 +14,7 @@ class YouTubeError extends Error {
 
 async function getMetadata(url) {
   try {
-    const ytDlpCmd = process.env.YT_DLP_PATH || 'yt-dlp';
+    const ytDlpCmd = getYtDlpBinary();
     const args = ['-J', '--no-playlist', '--geo-bypass'];
 
     if (process.env.YOUTUBE_COOKIES_PATH && fs.existsSync(process.env.YOUTUBE_COOKIES_PATH)) {

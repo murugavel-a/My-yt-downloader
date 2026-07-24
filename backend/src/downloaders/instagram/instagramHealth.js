@@ -47,6 +47,10 @@ async function runTestExtraction() {
     const ytDlp = spawn(ytDlpCmd, args, { windowsHide: true });
     let stderr = '';
 
+    ytDlp.on('error', (err) => {
+      reject(new Error(`yt-dlp execution error: ${err.message}`));
+    });
+
     ytDlp.stderr.on('data', (data) => {
       stderr += data.toString();
     });

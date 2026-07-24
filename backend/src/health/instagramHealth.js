@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { getYtDlpBinary } = require('../downloaders/common/ytdlpHelper');
 
 let instagramAvailable = true;
 let lastCheckTime = null;
@@ -49,7 +50,7 @@ async function sendAdminNotification(errorMessage) {
 
 async function runTestExtraction() {
   return new Promise((resolve, reject) => {
-    const ytDlpCmd = process.env.YT_DLP_PATH || 'yt-dlp';
+    const ytDlpCmd = getYtDlpBinary();
     const cookiesPath = getInstagramCookiesPath();
 
     const args = ['-j', '--no-playlist'];
@@ -60,6 +61,10 @@ async function runTestExtraction() {
 
     const ytDlp = spawn(ytDlpCmd, args, { windowsHide: true });
     let stderr = '';
+
+    ytDlp.on('error', (err) => {
+      reject(new Error(`yt-dlp execution error: ${err.message}`));
+    });
 
     ytDlp.stderr.on('data', (data) => {
       stderr += data.toString();

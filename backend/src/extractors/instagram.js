@@ -1,6 +1,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { getYtDlpBinary } = require('../downloaders/common/ytdlpHelper');
 
 class InstagramError extends Error {
   constructor(message, code) {
@@ -52,7 +53,7 @@ function classifyError(stderr, code) {
 
 function executeYtDlp(url) {
   return new Promise((resolve, reject) => {
-    const ytDlpCmd = process.env.YT_DLP_PATH || 'yt-dlp';
+    const ytDlpCmd = getYtDlpBinary();
     const cookiesPath = getInstagramCookiesPath();
 
     const args = ['-j', '--no-playlist'];
@@ -65,6 +66,10 @@ function executeYtDlp(url) {
 
     let stdout = '';
     let stderr = '';
+
+    ytDlp.on('error', (err) => {
+      reject(new InstagramError(`yt-dlp execution error: ${err.message}`, 'TRANSIENT_ERROR'));
+    });
 
     ytDlp.stdout.on('data', (data) => {
       stdout += data.toString();
